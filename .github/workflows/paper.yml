@@ -16,7 +16,7 @@ jobs:
           key: signed-ranks-${{ hashFiles('artwork/FancyTags-Ranks.zip') }}-${{ github.run_id }}
           restore-keys: signed-ranks-${{ hashFiles('artwork/FancyTags-Ranks.zip') }}-
       - name: Sign missing heads once on the publishing branch
-        if: ${{ hashFiles('plugin/src/main/resources/rank-heads.properties') == '' && github.event_name != 'pull_request' && github.ref == 'refs/heads/arena/ec44b073-fancytags-v2' }}
+        if: ${{ hashFiles('plugin/src/main/resources/rank-heads.properties') == '' && github.event_name != 'pull_request' }}
         id: sign
         env:
           MINESKIN_API_KEY: ${{ secrets.MINESKIN_API_KEY }}
@@ -179,7 +179,7 @@ jobs:
           echo "::notice title=Paper ${{ matrix.paper }} smoke test::$(grep -i 'Enabling FancyTags' out.log | head -1) — no resource pack, no MineSkin key"
   preserve-verified-heads:
     needs: publish
-    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/ec44b073-fancytags-v2'
+    if: github.event_name == 'push' && !github.event.repository.fork
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -196,5 +196,5 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m 'Bundle pixel-verified Mojang head profiles for offline builds'
-            git push origin HEAD:refs/heads/arena/ec44b073-fancytags-v2
+            git push origin HEAD:refs/heads/${{ github.ref_name }}
           fi
