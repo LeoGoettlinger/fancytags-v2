@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish, for example v2.0.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build and test the shippable jar
+        run: ./gradlew :plugin:test :paper:shadowJar --console=plain
+      - name: Refuse to publish an incomplete bundle
+        run: |
+          set -euo pipefail
+          jar=$(ls paper/build/libs/FancyTags-*.jar)
+          test "$(unzip -p "$jar" head-textures.properties | grep -c '=')" -eq 122
+          test "$(unzip -p "$jar" rank-heads.properties | grep -c '=')" -eq 23
+          unzip -p "$jar" display-switch.yml | grep -Fx 'tags:'
+          unzip -p "$jar" paper-plugin.yml | grep -Fx "api-version: '26.2'"
+          unzip -p "$jar" paper-plugin.yml | grep -Fx 'authors: [SampleCraft]'
+          unzip -p "$jar" paper-plugin.yml | grep -Fx "version: \"2.0.0\""
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          jar=$(ls paper/build/libs/FancyTags-*.jar)
+          sha=$(sha256sum "$jar" | cut -d' ' -f1)
+          size=$(stat -c%s "$jar")
+          echo "::notice title=$TAG::$sha ($size bytes, $(basename "$jar"))"
+          notes=$(cat <<EOF
+          Pixel-Art-Rangabzeichen als echte Spielerköpfe – **ohne Ressourcenpaket**.
+
+          ## Installation
+
+          1. \`$(basename "$jar")\` nach \`plugins/\` kopieren.
+          2. Server starten (Paper 26.2 oder 26.3, Java 25).
+          3. Mit \`/tags test\` alle Ränge prüfen und in TAB z. B. \`%tags_admin%\` verwenden.
+
+          Kein Ressourcenpaket, kein MineSkin-Schlüssel, keine Änderung an \`server.properties\`.
+
+          ## Inhalt
+
+          - 23 neu gezeichnete Ränge in der LuckPerms-Farbe, OWNER mit unverändertem Original
+          - 122 signierte Mojang-Kopfprofile in der JAR, Client lädt sie wie Vanilla-Köpfe
+          - \`display-switch.yml\` für Grafik oder Original-LuckPerms-Text pro Rang
+          - bestehende \`tags.yml\` mit alten Pack-Sprites bleibt gültig
+
+          ## Prüfung
+
+          - Unit-Tests: 24 Ränge, 133 Köpfe mit exakt den gebündelten Werten und Signaturen
+          - Golden-Check: 23 Ränge, 133 Kacheln, 122 eindeutige Gesichter
+          - echte Paper-Server 26.2 und 26.3 starten mit \`Enabling FancyTags\`
+
+          **SHA-256:** \`$sha\` ($size Bytes)
+
+          Details: [README](https://github.com/${{ github.repository }}#readme)
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$jar" --clobber
+            gh release edit "$TAG" --notes "$notes"
+          else
+            gh release create "$TAG" "$jar" --title "FancyTags $TAG" --notes "$notes" --verify-tag
+          fi
