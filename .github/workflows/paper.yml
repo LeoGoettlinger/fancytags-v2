@@ -1,5 +1,10 @@
 name: Build FancyTags for Paper
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    # Tags are handled by the release workflow; a tag push must not run the matrix or push a branch.
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
